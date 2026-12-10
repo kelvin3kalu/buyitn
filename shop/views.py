@@ -15,6 +15,10 @@ from django.conf import settings
 import socket
 from .paypal import create_paypal_order, capture_paypal_order
 from django.contrib.auth.models import User
+import logging
+import requests
+
+logger = logging.getLogger(__name__)
 
 
 # import requests
@@ -279,16 +283,13 @@ def paypal_create_order_view(request):
         messages.error(request, "Cart is empty")
         return redirect("cart")
 
-    paypal_order = create_paypal_order(total)
-
-    Order.objects.create(
-        user=request.user,
-        total_amount=total,
-        payment_id=paypal_order["id"],
-        status="pending",
-    )
-
-    return redirect(paypal_order["approval_url"])
+    try:
+        paypal_order = create_paypal_order(total)
+    except requests.RequestException as e:
+        detail = e.response.text if e.response is not None else str(e)
+        logger.error("PayPal create failed: %s", detail)
+        messages.error(request, "Could not start PayPal payment.")
+        return redirect("cart")
 
 
 @login_required
@@ -299,29 +300,13 @@ def paypal_capture_order_view(request):
         messages.error(request, "Payment cancelled")
         return redirect("cart")
 
-    capture = capture_paypal_order(token)
-
-    if capture["status"] == "COMPLETED":
-        order = Order.objects.get(payment_id=token)
-        cart_items = CartItem.objects.filter(user=request.user)
-
-        for item in cart_items:
-            OrderItem.objects.create(
-                order=order,
-                product=item.product,
-                quantity=item.quantity,
-            )
-
-        cart_items.delete()  # 🔥 CART CLEARS
-
-        order.status = "paid"
-        order.save()
-
-        messages.success(request, "Payment successful")
-        return redirect("order_history")
-
-    messages.error(request, "Payment failed")
-    return redirect("cart")
+    try:
+        capture = capture_paypal_order(token)
+    except requests.RequestException as e:
+        detail = e.response.text if e.response is not None else str(e)
+        logger.error("PayPal capture failed: %s", detail)
+        messages.error(request, "Payment could not be completed.")
+        return redirect("cart")
 
 
 
@@ -368,3 +353,4 @@ def make_admin(request):
         messages.success(request, f"{user.username} is now an admin")
 
     return render(request, 'admin/make_admin.html')
+

@@ -34,9 +34,9 @@ def create_paypal_order(total):
                 }
             }
         ],
-        "application_context": {
-            "return_url": "http://127.0.0.1:8000/paypal/capture/",
-            "cancel_url": "http://127.0.0.1:8000/cart/",
+                "application_context": {
+            "return_url": f"{settings.SITE_URL}/paypal/capture/",
+            "cancel_url": f"{settings.SITE_URL}/cart/",
         },
     }
 
